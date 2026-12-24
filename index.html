@@ -80,9 +80,9 @@
 <nav><div id="tabs"></div></nav>
 <script>
 const CLOSETS = {me:'我的衣櫃', kid:'小孩衣櫃', bed:'寢具櫃'};
-const CLOTH_CATS = ['上衣','下身','外套','鞋子','包包','配件'];
+const CLOTH_CATS = ['上衣','下身','裙裝','外套','鞋子','包包','配件'];
 const BED_CATS = ['床包','被套','被子','枕套','枕頭','毯子','保潔墊'];
-const ICON = {上衣:'👚',下身:'👖',外套:'🧥',鞋子:'👟',包包:'👜',配件:'🧣',床包:'🛏️',被套:'🛌',被子:'☁️',枕套:'💤',枕頭:'💤',毯子:'🧶',保潔墊:'🛡️'};
+const ICON = {上衣:'👚',下身:'👖',裙裝:'👗',外套:'🧥',鞋子:'👟',包包:'👜',配件:'🧣',床包:'🛏️',被套:'🛌',被子:'☁️',枕套:'💤',枕頭:'💤',毯子:'🧶',保潔墊:'🛡️'};
 const SEASONS = ['春','夏','秋','冬'], USES = ['日常','上班','上學','運動','正式'];
 const DEMO = [
   ['me','上衣','米白針織衫','#F8E0D8',['秋','冬']],['me','下身','霧藍直筒褲','#B1CFD7',SEASONS],['me','外套','燕麥色風衣','#EACEAE',['春','秋']],
@@ -169,16 +169,24 @@ function vivid(hex){
   return max-min > 90;
 }
 const keyOf = list => list.map(p=>p.id).sort().join('+');
+// 裙裝分兩種：半身裙要配上衣，連身裙／公主裙自己就是一套（看名稱判斷）
+const role = p => p.cat!=='裙裝' ? p.cat : /半身裙|半裙|短裙|紗裙|褲裙/.test(p.name) ? '下身' : '連身';
 // fixed：指定一定要穿的那一件（單品搭配／試搭時用）
 function combos(pool, coat, fixed){
-  const of = c => fixed && fixed.cat===c ? [fixed] : pool.filter(p=>p.cat===c);
-  const slots = ['上衣','下身', ...(coat || fixed?.cat==='外套' ? ['外套'] : []), '鞋子','包包', ...(fixed?.cat==='配件' ? ['配件'] : [])];
-  if(!of('上衣').length || !of('下身').length) return [];
-  let out = [[]];
-  for(const c of slots){
-    const options = of(c);
-    if(options.length) out = out.flatMap(list=>options.map(p=>[...list,p])).slice(0, 3000);
-  }
+  const of = c => fixed && role(fixed)===c ? [fixed] : pool.filter(p=>role(p)===c);
+  const extra = [...(coat || fixed?.cat==='外套' ? ['外套'] : []), '鞋子','包包', ...(fixed?.cat==='配件' ? ['配件'] : [])];
+  const build = base => {
+    if(base.some(c=>!of(c).length)) return [];
+    let out = [[]];
+    for(const c of [...base, ...extra]){
+      const options = of(c);
+      if(options.length) out = out.flatMap(list=>options.map(p=>[...list,p])).slice(0, 3000);
+    }
+    return out;
+  };
+  const r = fixed && role(fixed);
+  // 兩種穿法：上衣＋下身，或一件式裙裝
+  const out = [...(r==='連身' ? [] : build(['上衣','下身'])), ...(r==='上衣' || r==='下身' ? [] : build(['連身']))];
   // 喜歡的排前面，鮮豔色超過一件的排後面
   const score = list => (ratings[keyOf(list)]==='like' ? -2 : 0) + (list.filter(p=>vivid(p.color)).length>1 ? 1 : 0);
   return out.filter(list=>ratings[keyOf(list)]!=='dislike').sort((a,b)=>score(a)-score(b));
@@ -210,14 +218,14 @@ function home(mine){
     return `<h2>${focus.state==='想買'?'試搭':'這件可以這樣配'}：${esc(focus.name)}</h2>
       <button id="back" style="margin-bottom:12px">回今天穿搭</button>
       <div class="sub" style="margin-bottom:8px">這裡不看天氣和場合。</div>
-      ${list.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || '<div class="card">配不出來：至少要有上衣和下身，或組合都按了不喜歡。</div>'}`;
+      ${list.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || '<div class="card">配不出來：要有上衣和下身，或一件連身裙，或組合都按了不喜歡。</div>'}`;
   }
   const pool = mine.filter(p=>p.state==='可穿' && suitsWeather(p) && (!p.uses.length || p.uses.includes(use)));
   const all = combos(pool, needCoat());
   const today = new Date().getDate();
   const shown = [];
   for(let i=0; i<Math.min(3, all.length); i++) shown.push(all[(today+page*3+i) % all.length]);
-  const lacking = ['上衣','下身'].filter(c=>!pool.some(p=>p.cat===c));
+  const lacking = ['上衣','下身'].filter(c=>!pool.some(p=>role(p)===c));
   const coatMissing = needCoat() && !pool.some(p=>p.cat==='外套');
   return `<div class="card" style="margin-top:14px"><div class="name">${esc(weatherText)}</div></div>
     <h2>場合</h2><div class="chips" id="uses"></div>
@@ -311,6 +319,13 @@ async function load(){
       store('wardrobe-bed-seeded', true);
     }
     items = await tx('readonly', s=>s.getAll());
+    // 只做一次：名稱有「裙」的上衣、下身移到裙裝
+    if(!stored('wardrobe-skirt-moved', false)){
+      const moved = items.filter(p=>p.closet!=='bed' && ['上衣','下身'].includes(p.cat) && p.name.includes('裙'));
+      moved.forEach(p=>p.cat='裙裝');
+      if(moved.length) await tx('readwrite', s=>moved.forEach(p=>s.put(p)));
+      store('wardrobe-skirt-moved', true);
+    }
   }catch(e){
     db = null; items = [...DEMO, ...BED_DEMO];
     document.querySelector('.notice').textContent = '這個瀏覽器目前不能存檔，關掉後資料會消失。';
