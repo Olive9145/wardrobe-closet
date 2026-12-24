@@ -60,6 +60,7 @@
     <div id="clothRows"><label>最低適合溫度（°C，可不填）<input type="number" id="f_tmin" inputmode="numeric"></label>
     <label>最高適合溫度（°C，可不填）<input type="number" id="f_tmax" inputmode="numeric"></label>
     <label>場合</label><div class="checks" id="f_uses"></div></div>
+    <div id="innerRow"><label>穿法</label><div class="checks"><label><input type="checkbox" id="f_inner">內搭（不能單穿）</label></div></div>
     <label id="sizeRow">尺寸<input id="f_size" autocomplete="off"></label>
     <label>狀態<select id="f_state"></select></label>
     <div id="bedRows">
@@ -129,7 +130,7 @@ function card(p){
     return `<div class="card"><button class="open" data-id="${esc(p.id)}">${pic(p)}<div class="name">${esc(p.name)}</div><div class="sub">${esc(info)}</div><span class="tag">${p.state}</span>${age}${p.place?`<div class="sub">收在：${esc(p.place)}</div>`:''}</button></div>`;
   }
   const info = [p.cat, p.seasons.length===4 ? '四季' : p.seasons.join(''), p.size && p.closet==='kid' ? '尺寸 '+p.size : ''].filter(Boolean).join(' ・ ');
-  return `<div class="card"><button class="open" data-id="${esc(p.id)}">${pic(p)}<div class="name">${esc(p.name)}</div><div class="sub">${esc(info)}</div>${p.state==='可穿'?'':`<span class="tag warn">${p.state}</span>`}</button></div>`;
+  return `<div class="card"><button class="open" data-id="${esc(p.id)}">${pic(p)}<div class="name">${esc(p.name)}</div><div class="sub">${esc(info)}</div>${p.state==='可穿'?'':`<span class="tag warn">${p.state}</span>`}${isInner(p)?'<span class="tag">內搭</span>':''}</button></div>`;
 }
 // ── 配衣：先用天氣和場合篩，再配整套 ──
 const CITIES = {'台北市':[25.04,121.56],'新北市':[25.01,121.47],'基隆市':[25.13,121.74],'桃園市':[24.99,121.30],'新竹市':[24.81,120.97],'新竹縣':[24.84,121.01],'苗栗縣':[24.56,120.82],'台中市':[24.16,120.65],'彰化縣':[24.08,120.54],'南投縣':[23.91,120.68],'雲林縣':[23.71,120.54],'嘉義市':[23.48,120.45],'嘉義縣':[23.46,120.33],'台南市':[22.99,120.18],'高雄市':[22.62,120.31],'屏東縣':[22.68,120.49],'宜蘭縣':[24.73,121.76],'花蓮縣':[23.99,121.60],'台東縣':[22.76,121.14],'澎湖縣':[23.57,119.58],'金門縣':[24.44,118.32],'連江縣':[26.16,119.95]};
@@ -171,9 +172,16 @@ function vivid(hex){
 const keyOf = list => list.map(p=>p.id).sort().join('+');
 // 裙裝分兩種：半身裙要配上衣，連身裙／公主裙自己就是一套（看名稱判斷）
 const role = p => p.cat!=='裙裝' ? p.cat : /半身裙|半裙|短裙|紗裙|褲裙/.test(p.name) ? '下身' : '連身';
+// 內搭：沒手動設定過的，先看名稱判斷
+const INNER_CATS = ['上衣','下身','裙裝'];
+const INNER_NAME = /內搭|細肩帶|背心|坦克|緊身褲/;
+const isInner = p => INNER_CATS.includes(p.cat) && (p.inner ?? INNER_NAME.test(p.name));
+const isLegging = p => isInner(p) && role(p)==='下身';
 // fixed：指定一定要穿的那一件（單品搭配／試搭時用）
 function combos(pool, coat, fixed){
-  const of = c => fixed && role(fixed)===c ? [fixed] : pool.filter(p=>role(p)===c);
+  // 內搭褲不當外褲：只穿在裙子裡面
+  const under = fixed && isLegging(fixed);
+  const of = c => fixed && !under && role(fixed)===c ? [fixed] : pool.filter(p=>role(p)===c && !isLegging(p));
   const extra = [...(coat || fixed?.cat==='外套' ? ['外套'] : []), '鞋子','包包', ...(fixed?.cat==='配件' ? ['配件'] : [])];
   const build = base => {
     if(base.some(c=>!of(c).length)) return [];
@@ -184,9 +192,17 @@ function combos(pool, coat, fixed){
     }
     return out;
   };
-  const r = fixed && role(fixed);
+  const r = fixed && !under && role(fixed);
   // 兩種穿法：上衣＋下身，或一件式裙裝
-  const out = [...(r==='連身' ? [] : build(['上衣','下身'])), ...(r==='上衣' || r==='下身' ? [] : build(['連身']))];
+  let out = [...(r==='連身' ? [] : build(['上衣','下身'])), ...(r==='上衣' || r==='下身' ? [] : build(['連身']))];
+  // 裙子：指定內搭褲時一定加，天涼時有適合的也加
+  const skirt = list => list.some(p=>p.cat==='裙裝');
+  const leggings = under ? [fixed] : coat ? pool.filter(isLegging) : [];
+  if(under) out = out.filter(skirt);
+  if(leggings.length) out = out.flatMap(list=>skirt(list) ? leggings.map(p=>[...list,p]) : [list]).slice(0, 3000);
+  // 內搭上衣、洋裝一定要有外套蓋著，沒有外套就不推
+  const coats = pool.filter(p=>p.cat==='外套');
+  out = out.flatMap(list=>list.some(p=>isInner(p) && !isLegging(p)) && !list.some(p=>p.cat==='外套') ? coats.map(c=>[...list,c]) : [list]).slice(0, 3000);
   // 喜歡的排前面，鮮豔色超過一件的排後面
   const score = list => (ratings[keyOf(list)]==='like' ? -2 : 0) + (list.filter(p=>vivid(p.color)).length>1 ? 1 : 0);
   return out.filter(list=>ratings[keyOf(list)]!=='dislike').sort((a,b)=>score(a)-score(b));
@@ -218,20 +234,20 @@ function home(mine){
     return `<h2>${focus.state==='想買'?'試搭':'這件可以這樣配'}：${esc(focus.name)}</h2>
       <button id="back" style="margin-bottom:12px">回今天穿搭</button>
       <div class="sub" style="margin-bottom:8px">這裡不看天氣和場合。</div>
-      ${list.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || '<div class="card">配不出來：要有上衣和下身，或一件連身裙，或組合都按了不喜歡。</div>'}`;
+      ${list.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || '<div class="card">配不出來：要有上衣和下身，或一件連身裙（內搭上衣要有外套，內搭褲要有裙子），或組合都按了不喜歡。</div>'}`;
   }
   const pool = mine.filter(p=>p.state==='可穿' && suitsWeather(p) && (!p.uses.length || p.uses.includes(use)));
   const all = combos(pool, needCoat());
   const today = new Date().getDate();
   const shown = [];
   for(let i=0; i<Math.min(3, all.length); i++) shown.push(all[(today+page*3+i) % all.length]);
-  const lacking = ['上衣','下身'].filter(c=>!pool.some(p=>role(p)===c));
+  const lacking = ['上衣','下身'].filter(c=>!pool.some(p=>role(p)===c && !isLegging(p)));
   const coatMissing = needCoat() && !pool.some(p=>p.cat==='外套');
   return `<div class="card" style="margin-top:14px"><div class="name">${esc(weatherText)}</div></div>
     <h2>場合</h2><div class="chips" id="uses"></div>
     <h2>今天穿什麼</h2>
     ${coatMissing && shown.length ? '<div class="notice">今天偏涼，但沒有符合的外套。</div>' : ''}
-    ${shown.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || `<div class="card">${lacking.length ? `今天沒有適合「${use}」的${lacking.join('和')}。可到「清單」新增，或改衣物的溫度、場合。` : '符合的組合都按了不喜歡。'}</div>`}
+    ${shown.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || `<div class="card">${lacking.length ? `今天沒有適合「${use}」的${lacking.join('和')}。可到「清單」新增，或改衣物的溫度、場合。` : '符合的組合都按了不喜歡，或內搭缺外套可以搭。'}</div>`}
     ${all.length>3 ? '<button id="next">換一批</button>' : ''}`;
 }
 function listView(mine){
@@ -332,11 +348,18 @@ async function load(){
   }
   render();
 }
+const showInner = () => $('innerRow').classList.toggle('hidden', closet==='bed' || !INNER_CATS.includes($('f_cat').value));
+$('f_cat').onchange = showInner;
+// 改名稱時跟著判斷，手動勾過就不再改
+let innerTouched = false;
+$('f_inner').onchange = ()=>{ innerTouched = true; };
+$('f_name').oninput = ()=>{ if(!innerTouched && editing?.inner===undefined) $('f_inner').checked = INNER_NAME.test($('f_name').value); };
 function showPhoto(){ $('preview').innerHTML = photo ? `<img src="${photo}" alt="目前的照片">` : ''; }
 function formError(text){ $('formError').textContent = text; $('formError').classList.remove('hidden'); }
 const checked = id => [...$(id).querySelectorAll('input:checked')].map(i=>i.value);
 function openForm(p){
   editing = p || null;
+  innerTouched = false;
   $('form').reset();
   $('formError').classList.add('hidden');
   $('save').disabled = false;
@@ -352,6 +375,7 @@ function openForm(p){
   ['name','cat','color','tmin','tmax','size','state','who','place','changed'].forEach(k=>$('f_'+k).value = v[k]);
   [['f_seasons',v.seasons],['f_uses',v.uses]].forEach(([id,on])=>$(id).querySelectorAll('input').forEach(i=>i.checked = on.includes(i.value)));
   $('sizeRow').classList.toggle('hidden', closet==='me');
+  $('f_inner').checked = isInner(v); showInner();
   photo = v.photo; showPhoto();
   tab = 'edit'; render(); scrollTo(0,0);
 }
@@ -391,7 +415,7 @@ $('form').onsubmit = async e=>{
     seasons:checked('f_seasons'), size:$('f_size').value.trim(), state:$('f_state').value, photo};
   const item = closet==='bed'
     ? {...base, who:$('f_who').value.trim(), place:$('f_place').value.trim(), changed:$('f_changed').value}
-    : {...base, tmin, tmax, uses:checked('f_uses')};
+    : {...base, tmin, tmax, uses:checked('f_uses'), inner:$('f_inner').checked};
   $('save').disabled = true;
   try{ if(db) await tx('readwrite', s=>s.put(item)); }
   catch(err){ $('save').disabled = false; return formError('沒有存成功，可能是空間不足。'); }
@@ -435,6 +459,7 @@ function cleanItem(p){
       && (x.changed==='' || /^\d{4}-\d{2}-\d{2}$/.test(x.changed)));
   }else{
     Object.assign(x, {tmin:p.tmin, tmax:p.tmax, uses:p.uses});
+    if(typeof p.inner==='boolean') x.inner = p.inner;
     check(CLOTH_CATS.includes(x.cat) && ['可穿','暫不穿','想買'].includes(x.state) && allIn(x.uses, USES)
       && [x.tmin,x.tmax].every(t=>t==='' || Number.isFinite(t)));
   }
