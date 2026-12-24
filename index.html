@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>我的衣櫃</title>
+<title>我們家的衣櫃</title>
 <style>
   /* 配色取自 200_Reference/color-palettes.md「Q 萌電繪」 */
   :root{--bg:#FBF5EA;--card:#FFFFFF;--ink:#363843;--sub:#7C5D53;--line:#EACEAE;--rose:#AA6456;--rose-soft:#F8D4D2;--blue-soft:#C8D2DD}
@@ -13,7 +13,7 @@
   h1{font-size:24px;margin:0} h2{font-size:15px;color:var(--rose);margin:20px 0 8px}
   button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer}
   button.on{background:var(--rose);border-color:var(--rose);color:#fff}
-  .seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
   .seg button{padding:8px 2px;font-size:14px}
   .chips{display:flex;flex-wrap:wrap;gap:8px}
   .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-bottom:12px}
@@ -47,7 +47,7 @@
 <body>
 <div class="app">
   <div class="notice">名稱標「（示範）」的是假資料。衣服和寢具都可以新增了，資料只存在這個瀏覽器，記得到「設定」下載備份。</div>
-  <h1 id="title"></h1>
+  <h1>我們家的衣櫃</h1>
   <div class="seg" id="closets"></div>
   <div class="notice hidden" id="remind" style="margin-top:14px">超過 30 天沒備份（或還沒備份過），到「設定」按「下載備份」。</div>
   <main id="view"></main>
@@ -61,7 +61,7 @@
     <label>分類<select id="f_cat"></select></label>
     <label>顏色（拍照後自動帶入，可改）<input type="color" id="f_color"></label>
     <label>季節</label><div class="checks" id="f_seasons"></div>
-    <div id="clothRows"><label>放在哪個衣櫃<select id="f_closet"><option value="me">我的衣櫃</option><option value="man">男裝衣櫃</option><option value="kid">小孩衣櫃</option></select></label><label>最低適合溫度（°C，可不填）<input type="number" id="f_tmin" inputmode="numeric"></label>
+    <div id="clothRows"><label>放在哪個衣櫃<select id="f_closet"><option value="me">女裝衣櫃</option><option value="man">男裝衣櫃</option><option value="kid">小孩衣櫃</option></select></label><label>最低適合溫度（°C，可不填）<input type="number" id="f_tmin" inputmode="numeric"></label>
     <label>最高適合溫度（°C，可不填）<input type="number" id="f_tmax" inputmode="numeric"></label>
     <label>場合</label><div class="checks" id="f_uses"></div></div>
     <div id="innerRow"><label>穿法</label><div class="checks"><label><input type="checkbox" id="f_inner">內搭（不能單穿）</label></div></div>
@@ -84,10 +84,13 @@
 </div>
 <nav><div id="tabs"></div></nav>
 <script>
-const CLOSETS = {me:'我的衣櫃', man:'男裝衣櫃', kid:'小孩衣櫃', bed:'寢具櫃'};
+const CLOSETS = {me:'女裝衣櫃', man:'男裝衣櫃', kid:'小孩衣櫃', bed:'寢具櫃', towel:'毛巾浴巾櫃'};
 const CLOTH_CATS = ['上衣','下身','裙裝','外套','鞋子','包包','配件'];
 const BED_CATS = ['床包','被套','被子','枕套','枕頭','毯子','保潔墊'];
-const ICON = {上衣:'👚',下身:'👖',裙裝:'👗',外套:'🧥',鞋子:'👟',包包:'👜',配件:'🧣',床包:'🛏️',被套:'🛌',被子:'☁️',枕套:'💤',枕頭:'💤',毯子:'🧶',保潔墊:'🛡️'};
+const TOWEL_CATS = ['毛巾','浴巾','方巾'];
+// 寢具和毛巾用同一套做法：看更換日，不配穿搭
+const isLinen = c => c==='bed' || c==='towel';
+const ICON = {毛巾:'🧖',浴巾:'🛁',方巾:'🧼',上衣:'👚',下身:'👖',裙裝:'👗',外套:'🧥',鞋子:'👟',包包:'👜',配件:'🧣',床包:'🛏️',被套:'🛌',被子:'☁️',枕套:'💤',枕頭:'💤',毯子:'🧶',保潔墊:'🛡️'};
 const SEASONS = ['春','夏','秋','冬'], USES = ['日常','上班','上學','運動','正式'];
 const DEMO = [
   ['me','上衣','米白針織衫','#F8E0D8',['秋','冬']],['me','下身','霧藍直筒褲','#B1CFD7',SEASONS],['me','外套','燕麥色風衣','#EACEAE',['春','秋']],
@@ -108,9 +111,10 @@ let closet = 'me', tab = 'home', cat = '全部';
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pic = p => `<div class="pic" style="background:${p.color}">${p.photo ? `<img src="${p.photo}" alt="">` : ICON[p.cat]}</div>`;
-const WASHABLE = ['床包','被套','枕套'];
+const WASHABLE = ['床包','被套','枕套', ...TOWEL_CATS];
+const daysFor = c => c==='towel' ? towelDays : changeDays;
 const daysSince = d => Math.round((new Date().setHours(0,0,0,0) - new Date(d+'T00:00:00'))/86400000);
-const due = p => p.state==='使用中' && WASHABLE.includes(p.cat) && p.changed!=='' && daysSince(p.changed) > changeDays;
+const due = p => p.state==='使用中' && WASHABLE.includes(p.cat) && p.changed!=='' && daysSince(p.changed) > daysFor(p.closet);
 
 // 枕頭不列入寢具櫃（舊資料仍保留在備份裡）
 const BED_SHOWN = BED_CATS.filter(c=>c!=='枕頭');
@@ -123,6 +127,7 @@ const stopPicking = ()=>{ picking = false; picked.clear(); };
 // 選取中的卡片：加框，左上角打勾
 const cardBox = p => picking ? `<div class="card${picked.has(p.id)?' picked':''}"><button class="open" data-id="${esc(p.id)}" aria-pressed="${picked.has(p.id)}"><div>${picked.has(p.id)?'☑️ 已選':'⬜ 點一下選取'}</div>` : `<div class="card"><button class="open" data-id="${esc(p.id)}">`;
 const dimOf = p => { const m = p.size.match(/(\d+)\s*[×xX*]\s*(\d+)/); return m ? `${m[1]}×${m[2]}` : '待量'; };
+const catsOf = c => c==='bed' ? BED_SHOWN : c==='towel' ? TOWEL_CATS : CLOTH_CATS;
 function chips(el, list, current, pick){
   el.innerHTML = '';
   list.forEach(([value,text])=>{
@@ -134,7 +139,7 @@ function chips(el, list, current, pick){
   });
 }
 function card(p){
-  if(p.closet==='bed'){
+  if(isLinen(p.closet)){
     const info = [p.cat, p.size, p.who].filter(Boolean).join(' ・ ');
     const age = p.state==='使用中' && WASHABLE.includes(p.cat) ? (p.changed==='' ? '<span class="tag">更換日待補</span>' : `<span class="tag ${due(p)?'warn':''}">${daysSince(p.changed)} 天前換</span>`) : '';
     return `${cardBox(p)}${pic(p)}<div class="name">${esc(p.name)}</div><div class="sub">${esc(info)}</div><span class="tag">${p.state}</span>${age}${p.place?`<div class="sub">收在：${esc(p.place)}</div>`:''}</button></div>`;
@@ -145,12 +150,13 @@ function card(p){
 // ── 配衣：先用天氣和場合篩，再配整套 ──
 const CITIES = {'台北市':[25.04,121.56],'新北市':[25.01,121.47],'基隆市':[25.13,121.74],'桃園市':[24.99,121.30],'新竹市':[24.81,120.97],'新竹縣':[24.84,121.01],'苗栗縣':[24.56,120.82],'台中市':[24.16,120.65],'彰化縣':[24.08,120.54],'南投縣':[23.91,120.68],'雲林縣':[23.71,120.54],'嘉義市':[23.48,120.45],'嘉義縣':[23.46,120.33],'台南市':[22.99,120.18],'高雄市':[22.62,120.31],'屏東縣':[22.68,120.49],'宜蘭縣':[24.73,121.76],'花蓮縣':[23.99,121.60],'台東縣':[22.76,121.14],'澎湖縣':[23.57,119.58],'金門縣':[24.44,118.32],'連江縣':[26.16,119.95]};
 const COAT_BELOW = 22;
-let changeDays = 14, use = '日常', temp = null, weatherText = '天氣查詢中…', page = 0, focusId = null, weatherRun = 0;
+let changeDays = 14, towelDays = 7, use = '日常', temp = null, weatherText = '天氣查詢中…', page = 0, focusId = null, weatherRun = 0;
 const stored = (k, d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } };
 const store = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ alert('沒有存成功。'); } };
 let ratings = stored('wardrobe-ratings', {}), city = stored('wardrobe-city', '台北市');
 if(!CITIES[city]) city = '台北市';
 changeDays = stored('wardrobe-change-days', 14);
+towelDays = stored('wardrobe-towel-days', 7);
 let lastBackup = stored('wardrobe-last-backup', 0);
 async function loadWeather(){
   const run = ++weatherRun, [lat, lon] = CITIES[city];
@@ -230,14 +236,14 @@ function bedHome(mine){
   const takeOut = quilts.filter(p=>p.state==='收納中' && p.seasons.includes(season()));
   const putAway = quilts.filter(p=>p.state==='使用中' && !p.seasons.includes(season()));
   const lines = list => list.map(p=>`<div>${esc(p.name)}${p.place?`（收在：${esc(p.place)}）`:''}</div>`).join('');
-  return `<h2>該換了（超過 ${changeDays} 天）</h2><div class="card">${late.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><span>${esc(p.name)}：${daysSince(p.changed)} 天</span><button data-changed="${esc(p.id)}">今天換了</button></div>`).join('') || '目前沒有'}</div>
+  return `<h2>該換了（超過 ${daysFor(closet)} 天）</h2><div class="card">${late.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><span>${esc(p.name)}：${daysSince(p.changed)} 天</span><button data-changed="${esc(p.id)}">今天換了</button></div>`).join('') || '目前沒有'}</div>
     ${takeOut.length?`<h2>這個季節可以拿出來</h2><div class="card">${lines(takeOut)}</div>`:''}
     ${putAway.length?`<h2>可以收起來了</h2><div class="card">${lines(putAway)}</div>`:''}
     ${dirty.length?`<h2>待清洗</h2><div class="card">${lines(dirty)}</div>`:''}
-    <h2>使用中</h2><div class="grid">${mine.filter(p=>p.state==='使用中').map(card).join('') || '<div class="sub">還沒有使用中的寢具</div>'}</div>`;
+    <h2>使用中</h2><div class="grid">${mine.filter(p=>p.state==='使用中').map(card).join('') || `<div class="sub">還沒有使用中的${closet==='towel'?'毛巾浴巾':'寢具'}</div>`}</div>`;
 }
 function home(mine){
-  if(closet==='bed') return bedHome(mine);
+  if(isLinen(closet)) return bedHome(mine);
   const focus = mine.find(p=>p.id===focusId);
   if(focus){
     const list = combos(mine.filter(p=>p.state==='可穿'), false, focus).slice(0, 12);
@@ -283,7 +289,6 @@ function render(){
   $('view').classList.toggle('hidden', editingNow);
   $('closets').classList.toggle('hidden', editingNow);
   document.querySelector('nav').classList.toggle('hidden', editingNow);
-  $('title').textContent = CLOSETS[closet];
   $('remind').classList.toggle('hidden', editingNow || !(items.some(p=>!p.demo) && Date.now()-lastBackup > 30*86400000));
   if(editingNow) return;
   chips($('closets'), Object.entries(CLOSETS), closet, v=>{stopPicking(); closet=v; cat='全部'; dim='全部'; focusId=null; page=0;});
@@ -292,6 +297,7 @@ function render(){
   $('view').innerHTML = tab==='home' ? home(mine) : tab==='list' ? listView(mine)
     : `<h2>天氣地點</h2><div class="card"><select id="city" aria-label="天氣地點">${Object.keys(CITIES).map(c=>`<option ${c===city?'selected':''}>${c}</option>`).join('')}</select><div class="sub" style="margin-top:8px">只會把所選縣市的座標傳給天氣服務。天氣資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>。</div></div>
       <h2>寢具更換提醒</h2><div class="card"><label style="margin:0">超過幾天沒換就提醒<input type="number" id="changeDays" inputmode="numeric" min="1" max="90" value="${changeDays}"></label></div>
+      <h2>毛巾更換提醒</h2><div class="card"><label style="margin:0">超過幾天沒換就提醒<input type="number" id="towelDays" inputmode="numeric" min="1" max="90" value="${towelDays}"></label></div>
       <h2>不喜歡的穿搭</h2><div class="card">目前 ${Object.values(ratings).filter(v=>v==='dislike').length} 套不再推薦。<div style="margin-top:8px"><button id="undislike">全部恢復</button></div></div>
       <h2>資料備份</h2><div class="card"><div class="chips"><button class="primary" id="backup">下載備份</button><button id="restore">匯入備份</button></div>
       <div class="sub" style="margin-top:8px">${lastBackup ? '上次下載備份：'+new Date(lastBackup).toLocaleDateString('zh-TW') : '還沒下載過備份。'}</div>
@@ -303,6 +309,7 @@ function render(){
   if($('back')) $('back').onclick = ()=>{ focusId = null; render(); };
   if($('city')) $('city').onchange = e=>{ city = e.target.value; store('wardrobe-city', city); loadWeather(); render(); };
   if($('changeDays')) $('changeDays').onchange = e=>{ const n = Number(e.target.value); if(Number.isInteger(n) && n>=1 && n<=90){ changeDays = n; store('wardrobe-change-days', n); } else e.target.value = changeDays; };
+  if($('towelDays')) $('towelDays').onchange = e=>{ const n = Number(e.target.value); if(Number.isInteger(n) && n>=1 && n<=90){ towelDays = n; store('wardrobe-towel-days', n); } else e.target.value = towelDays; };
   $('view').querySelectorAll('[data-changed]').forEach(b=>b.onclick = async ()=>{
     const p = items.find(x=>x.id===b.dataset.changed), next = {...p, changed:daysAgo(0)};
     try{ if(db) await tx('readwrite', s=>s.put(next)); }catch(e){ return alert('沒有存成功。'); }
@@ -316,7 +323,7 @@ function render(){
     store('wardrobe-ratings', ratings); render();
   });
   if(tab!=='list') { $('view').querySelectorAll('.open').forEach(bindOpen); return; }
-  chips($('cats'), ['全部', ...(closet==='bed'?BED_SHOWN:CLOTH_CATS)].map(c=>[c,c]), cat, v=>{picked.clear(); cat=v; dim='全部';});
+  chips($('cats'), ['全部', ...catsOf(closet)].map(c=>[c,c]), cat, v=>{picked.clear(); cat=v; dim='全部';});
   if($('dims')){
     const found = [...new Set(mine.filter(p=>p.cat===cat).map(dimOf))].sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999) || a.localeCompare(b));
     chips($('dims'), ['全部', ...found].map(d=>[d,d]), dim, v=>{picked.clear(); dim=v;});
@@ -378,7 +385,7 @@ async function load(){
   }
   render();
 }
-const showInner = () => $('innerRow').classList.toggle('hidden', closet==='bed' || !INNER_CATS.includes($('f_cat').value));
+const showInner = () => $('innerRow').classList.toggle('hidden', isLinen(closet) || !INNER_CATS.includes($('f_cat').value));
 $('f_cat').onchange = showInner;
 // 改名稱時跟著判斷，手動勾過就不再改
 let innerTouched = false;
@@ -393,12 +400,13 @@ function openForm(p){
   $('form').reset();
   $('formError').classList.add('hidden');
   $('save').disabled = false;
-  const bed = closet==='bed', cats = bed ? BED_SHOWN : CLOTH_CATS;
-  $('formTitle').textContent = (p ? '修改' : '新增') + (bed ? '寢具' : '衣物');
+  const bed = isLinen(closet), cats = catsOf(closet);
+  $('formTitle').textContent = (p ? '修改' : '新增') + (closet==='towel' ? '毛巾浴巾' : bed ? '寢具' : '衣物');
   $('f_cat').replaceChildren(...cats.map(c=>new Option(c)));
   $('f_state').replaceChildren(...(bed ? ['使用中','收納中','待清洗'] : ['可穿','暫不穿','想買']).map(c=>new Option(c)));
   $('clothRows').classList.toggle('hidden', bed);
   $('bedRows').classList.toggle('hidden', !bed);
+  $('f_who').previousSibling.textContent = closet==='towel' ? '給誰用（如：爸爸、小孩）' : '給誰用／哪張床（如：主臥、小孩房）';
   $('remove').classList.toggle('hidden', !p);
   $('match').classList.toggle('hidden', !p || bed);
   const v = {name:'', cat:cats.includes(cat)?cat:cats[0], color:'#D9CEC4', seasons:[], tmin:'', tmax:'', uses:['日常'], size:'', state:bed?'收納中':'可穿', who:'', place:'', changed:'', photo:'', ...p};
@@ -441,10 +449,10 @@ $('form').onsubmit = async e=>{
   const num = id => $(id).value==='' ? '' : Number($(id).value);
   const tmin = num('f_tmin'), tmax = num('f_tmax');
   if(!name) return formError('請填名稱。');
-  if(closet!=='bed' && tmin!=='' && tmax!=='' && tmin>tmax) return formError('最低溫度不能比最高溫度高。');
-  const base = {id: editing ? editing.id : String(Date.now()), demo:false, closet: closet==='bed' ? closet : $('f_closet').value, cat:$('f_cat').value, name, color:$('f_color').value,
+  if(!isLinen(closet) && tmin!=='' && tmax!=='' && tmin>tmax) return formError('最低溫度不能比最高溫度高。');
+  const base = {id: editing ? editing.id : String(Date.now()), demo:false, closet: isLinen(closet) ? closet : $('f_closet').value, cat:$('f_cat').value, name, color:$('f_color').value,
     seasons:checked('f_seasons'), size:$('f_size').value.trim(), state:$('f_state').value, photo};
-  const item = closet==='bed'
+  const item = isLinen(closet)
     ? {...base, who:$('f_who').value.trim(), place:$('f_place').value.trim(), changed:$('f_changed').value}
     : {...base, tmin, tmax, uses:checked('f_uses'), inner:$('f_inner').checked};
   $('save').disabled = true;
@@ -468,7 +476,7 @@ async function clearDemo(){
 }
 // ── 備份與匯入 ──
 function downloadBackup(){
-  const data = {app:'wardrobe-closet', version:1, items, ratings, city, changeDays};
+  const data = {app:'wardrobe-closet', version:1, items, ratings, city, changeDays, towelDays};
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:'application/json'}));
   a.download = `衣櫃備份_${daysAgo(0)}.json`;
@@ -484,9 +492,9 @@ function cleanItem(p){
   const x = {id:p.id, demo:p.demo===true, closet:p.closet, cat:p.cat, name:p.name, color:p.color, seasons:p.seasons, size:p.size, state:p.state, photo:p.photo};
   check(isText(x.id) && isText(x.name) && isText(x.size) && Object.hasOwn(CLOSETS, x.closet) && /^#[0-9a-fA-F]{6}$/.test(x.color)
     && allIn(x.seasons, SEASONS) && (x.photo==='' || /^data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]*$/.test(x.photo)));
-  if(x.closet==='bed'){
+  if(isLinen(x.closet)){
     Object.assign(x, {who:p.who, place:p.place, changed:p.changed});
-    check(BED_CATS.includes(x.cat) && ['使用中','收納中','待清洗'].includes(x.state) && isText(x.who) && isText(x.place)
+    check((x.closet==='bed'?BED_CATS:TOWEL_CATS).includes(x.cat) && ['使用中','收納中','待清洗'].includes(x.state) && isText(x.who) && isText(x.place)
       && (x.changed==='' || /^\d{4}-\d{2}-\d{2}$/.test(x.changed)));
   }else{
     Object.assign(x, {tmin:p.tmin, tmax:p.tmax, uses:p.uses});
@@ -510,6 +518,7 @@ async function restore(file){
   store('wardrobe-ratings', ratings);
   if(Object.hasOwn(CITIES, data.city)){ city = data.city; store('wardrobe-city', city); loadWeather(); }
   if(Number.isInteger(data.changeDays) && data.changeDays>=1 && data.changeDays<=90){ changeDays = data.changeDays; store('wardrobe-change-days', changeDays); }
+  if(Number.isInteger(data.towelDays) && data.towelDays>=1 && data.towelDays<=90){ towelDays = data.towelDays; store('wardrobe-towel-days', towelDays); }
   render();
   alert('匯入完成。');
 }
