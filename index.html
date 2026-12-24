@@ -107,6 +107,11 @@ const WASHABLE = ['床包','被套','枕套'];
 const daysSince = d => Math.round((new Date().setHours(0,0,0,0) - new Date(d+'T00:00:00'))/86400000);
 const due = p => p.state==='使用中' && WASHABLE.includes(p.cat) && p.changed!=='' && daysSince(p.changed) > changeDays;
 
+// 枕頭不列入寢具櫃（舊資料仍保留在備份裡）
+const BED_SHOWN = BED_CATS.filter(c=>c!=='枕頭');
+const SIZED = ['床包','被套','被子'];
+let dim = '全部';
+const dimOf = p => { const m = p.size.match(/(\d+)\s*[×xX*]\s*(\d+)/); return m ? `${m[1]}×${m[2]}` : '待量'; };
 function chips(el, list, current, pick){
   el.innerHTML = '';
   list.forEach(([value,text])=>{
@@ -222,10 +227,16 @@ function home(mine){
     ${all.length>3 ? '<button id="next">換一批</button>' : ''}`;
 }
 function listView(mine){
-  const shown = mine.filter(p=>cat==='全部' || p.cat===cat);
+  let shown = mine.filter(p=>cat==='全部' || p.cat===cat);
+  let sizes = '';
+  if(closet==='bed' && SIZED.includes(cat)){
+    if(!shown.some(p=>dimOf(p)===dim)) dim = '全部';
+    if(shown.length) sizes = '<h2>尺寸（公分）</h2><div class="chips" id="dims"></div>';
+    shown = shown.filter(p=>dim==='全部' || dimOf(p)===dim);
+  }
   const tools = '<button class="primary" id="add" style="margin-top:14px">＋ 新增</button>';
   const clear = items.some(p=>p.demo) ? '<button id="clearDemo" style="margin-top:18px">移除三櫃全部示範資料</button>' : '';
-  return `${tools}<h2>分類</h2><div class="chips" id="cats"></div>
+  return `${tools}<h2>分類</h2><div class="chips" id="cats"></div>${sizes}
     <div class="grid" style="margin-top:14px">${shown.map(card).join('') || '<div class="sub">這一類還沒有東西</div>'}</div>${clear}`;
 }
 function render(){
@@ -237,9 +248,9 @@ function render(){
   $('title').textContent = CLOSETS[closet];
   $('remind').classList.toggle('hidden', editingNow || !(items.some(p=>!p.demo) && Date.now()-lastBackup > 30*86400000));
   if(editingNow) return;
-  chips($('closets'), Object.entries(CLOSETS), closet, v=>{closet=v; cat='全部'; focusId=null; page=0;});
+  chips($('closets'), Object.entries(CLOSETS), closet, v=>{closet=v; cat='全部'; dim='全部'; focusId=null; page=0;});
   chips($('tabs'), [['home','首頁'],['list','清單'],['setting','設定']], tab, v=>{tab=v; focusId=null; scrollTo(0,0);});
-  const mine = items.filter(p=>p.closet===closet);
+  const mine = items.filter(p=>p.closet===closet && p.cat!=='枕頭');
   $('view').innerHTML = tab==='home' ? home(mine) : tab==='list' ? listView(mine)
     : `<h2>天氣地點</h2><div class="card"><select id="city" aria-label="天氣地點">${Object.keys(CITIES).map(c=>`<option ${c===city?'selected':''}>${c}</option>`).join('')}</select><div class="sub" style="margin-top:8px">只會把所選縣市的座標傳給天氣服務。天氣資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>。</div></div>
       <h2>寢具更換提醒</h2><div class="card"><label style="margin:0">超過幾天沒換就提醒<input type="number" id="changeDays" inputmode="numeric" min="1" max="90" value="${changeDays}"></label></div>
@@ -267,7 +278,11 @@ function render(){
     store('wardrobe-ratings', ratings); render();
   });
   if(tab!=='list') { $('view').querySelectorAll('.open').forEach(bindOpen); return; }
-  chips($('cats'), ['全部', ...(closet==='bed'?BED_CATS:CLOTH_CATS)].map(c=>[c,c]), cat, v=>cat=v);
+  chips($('cats'), ['全部', ...(closet==='bed'?BED_SHOWN:CLOTH_CATS)].map(c=>[c,c]), cat, v=>{cat=v; dim='全部';});
+  if($('dims')){
+    const found = [...new Set(mine.filter(p=>p.cat===cat).map(dimOf))].sort((a,b)=>(parseInt(a)||999)-(parseInt(b)||999) || a.localeCompare(b));
+    chips($('dims'), ['全部', ...found].map(d=>[d,d]), dim, v=>dim=v);
+  }
   $('view').querySelectorAll('.open').forEach(bindOpen);
   if($('add')) $('add').onclick = ()=>openForm();
   if($('clearDemo')) $('clearDemo').onclick = clearDemo;
@@ -310,7 +325,7 @@ function openForm(p){
   $('form').reset();
   $('formError').classList.add('hidden');
   $('save').disabled = false;
-  const bed = closet==='bed', cats = bed ? BED_CATS : CLOTH_CATS;
+  const bed = closet==='bed', cats = bed ? BED_SHOWN : CLOTH_CATS;
   $('formTitle').textContent = (p ? '修改' : '新增') + (bed ? '寢具' : '衣物');
   $('f_cat').replaceChildren(...cats.map(c=>new Option(c)));
   $('f_state').replaceChildren(...(bed ? ['使用中','收納中','待清洗'] : ['可穿','暫不穿','想買']).map(c=>new Option(c)));
