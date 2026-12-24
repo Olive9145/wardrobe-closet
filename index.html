@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我的衣櫃</title>
+<style>
+  /* 配色取自 200_Reference/color-palettes.md「Q 萌電繪」 */
+  :root{--bg:#FBF5EA;--card:#FFFFFF;--ink:#363843;--sub:#7C5D53;--line:#EACEAE;--rose:#AA6456;--rose-soft:#F8D4D2;--blue-soft:#C8D2DD}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"PingFang TC","Noto Sans TC",sans-serif}
+  .app{max-width:520px;margin:0 auto;padding:16px 16px 100px}
+  h1{font-size:24px;margin:0} h2{font-size:15px;color:var(--rose);margin:20px 0 8px}
+  button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;cursor:pointer}
+  button.on{background:var(--rose);border-color:var(--rose);color:#fff}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin-bottom:12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid .card{margin:0}
+  .outfit{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:13px}
+  .pic{aspect-ratio:1;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:30px}
+  .name{font-weight:600} .sub{color:var(--sub);font-size:13px}
+  .tag{display:inline-block;font-size:12px;border-radius:999px;padding:1px 8px;background:var(--blue-soft);margin:4px 4px 0 0}
+  .tag.warn{background:var(--rose-soft)}
+  .dot{display:inline-block;width:18px;height:18px;border-radius:50%;margin-right:4px;border:1px solid var(--line)}
+  .notice{background:#F8E0D8;border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+  nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 16px calc(10px + env(safe-area-inset-bottom))}
+  nav div{max-width:520px;margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  nav button{border:0}
+  .hidden{display:none}
+  label{display:block;margin-top:14px;font-size:14px}
+  input:not([type=checkbox]):not([type=file]):not([type=color]),select{display:block;width:100%;margin-top:4px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px}
+  input[type=color]{display:block;width:64px;height:40px;margin-top:4px;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+  .checks{display:flex;flex-wrap:wrap;gap:14px;margin-top:6px}.checks label{margin:0}
+  .pic img{width:100%;height:100%;object-fit:cover;border-radius:14px}
+  .pic{overflow:hidden}
+  .open{display:block;width:100%;text-align:left;border:0;border-radius:0;padding:0;background:none}
+  .primary{background:var(--rose);border-color:var(--rose);color:#fff}
+  #preview img{max-width:100%;max-height:260px;border-radius:14px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="notice">名稱標「（示範）」的是假資料。衣服和寢具都可以新增了，資料只存在這個瀏覽器，記得到「設定」下載備份。</div>
+  <h1 id="title"></h1>
+  <div class="seg" id="closets"></div>
+  <div class="notice hidden" id="remind" style="margin-top:14px">超過 30 天沒備份（或還沒備份過），到「設定」按「下載備份」。</div>
+  <main id="view"></main>
+  <form id="form" class="hidden" novalidate>
+    <h2 id="formTitle"></h2>
+    <div class="chips"><button type="button" class="pickbtn" data-for="f_camera">📷 拍照</button><button type="button" class="pickbtn" data-for="f_photo">從相簿選</button></div>
+    <input type="file" id="f_camera" accept="image/*" capture="environment" class="hidden">
+    <input type="file" id="f_photo" accept="image/*" class="hidden">
+    <div id="preview"></div>
+    <label>名稱（必填）<input id="f_name" autocomplete="off"></label>
+    <label>分類<select id="f_cat"></select></label>
+    <label>顏色（拍照後自動帶入，可改）<input type="color" id="f_color"></label>
+    <label>季節</label><div class="checks" id="f_seasons"></div>
+    <div id="clothRows"><label>最低適合溫度（°C，可不填）<input type="number" id="f_tmin" inputmode="numeric"></label>
+    <label>最高適合溫度（°C，可不填）<input type="number" id="f_tmax" inputmode="numeric"></label>
+    <label>場合</label><div class="checks" id="f_uses"></div></div>
+    <label id="sizeRow">尺寸<input id="f_size" autocomplete="off"></label>
+    <label>狀態<select id="f_state"></select></label>
+    <div id="bedRows">
+      <label>給誰用／哪張床（如：主臥、小孩房）<input id="f_who" autocomplete="off"></label>
+      <label>收納位置<input id="f_place" autocomplete="off"></label>
+      <label>上次更換日<input type="date" id="f_changed"></label>
+    </div>
+    <div class="notice hidden" id="formError" role="alert" style="margin-top:14px"></div>
+    <div class="chips" style="margin-top:16px">
+      <button class="primary" type="submit" id="save">儲存</button>
+      <button type="button" id="cancel">取消</button>
+      <button type="button" id="match">看能配哪幾套</button>
+      <button type="button" id="remove">刪除這筆</button>
+    </div>
+  </form>
+  <input type="file" id="restoreFile" accept=".json,application/json" class="hidden">
+</div>
+<nav><div id="tabs"></div></nav>
+<script>
+const CLOSETS = {me:'我的衣櫃', kid:'小孩衣櫃', bed:'寢具櫃'};
+const CLOTH_CATS = ['上衣','下身','外套','鞋子','包包','配件'];
+const BED_CATS = ['床包','被套','被子','枕套','枕頭','毯子','保潔墊'];
+const ICON = {上衣:'👚',下身:'👖',外套:'🧥',鞋子:'👟',包包:'👜',配件:'🧣',床包:'🛏️',被套:'🛌',被子:'☁️',枕套:'💤',枕頭:'💤',毯子:'🧶',保潔墊:'🛡️'};
+const SEASONS = ['春','夏','秋','冬'], USES = ['日常','上班','上學','運動','正式'];
+const DEMO = [
+  ['me','上衣','米白針織衫','#F8E0D8',['秋','冬']],['me','下身','霧藍直筒褲','#B1CFD7',SEASONS],['me','外套','燕麥色風衣','#EACEAE',['春','秋']],
+  ['me','鞋子','白色休閒鞋','#EAECEC',SEASONS],['me','包包','豆沙色托特包','#EFAFB0',SEASONS],
+  ['kid','上衣','鵝黃長袖 T','#F3D161',['秋','冬']],['kid','下身','卡其長褲','#CAA270',SEASONS],['kid','外套','灰藍連帽外套','#A2B0C3',['秋','冬']],
+  ['kid','鞋子','深藍運動鞋','#6D7B94',SEASONS],['kid','包包','綠色後背包','#BEC592',SEASONS]
+].map(([closet,cat,name,color,seasons],i)=>({id:'demo'+i,demo:true,closet,cat,name:name+'（示範）',color,seasons,tmin:'',tmax:'',uses:['日常'],size:closet==='kid'?'130':'',state:'可穿',photo:''}));
+const daysAgo = n => { const d = new Date(Date.now()-n*86400000); return new Date(d - d.getTimezoneOffset()*60000).toISOString().slice(0,10); };
+const BED_DEMO = [
+  ['床包','灰藍素色床包','#C8D2DD','雙人','主臥',[],'使用中','',18],
+  ['被套','灰藍素色被套','#C8D2DD','雙人','主臥',[],'使用中','',18],
+  ['枕套','米色枕套 2 入','#D9CEC4','','主臥',[],'使用中','',5],
+  ['床包','小熊床包','#F1C25E','單人','小孩房',[],'收納中','主臥衣櫃上層',null],
+  ['被子','冬季羽絨被','#EAECEC','雙人','主臥',['冬'],'收納中','床下收納箱',null]
+].map(([cat,name,color,size,who,seasons,state,place,ago],i)=>({id:'bed-demo'+i,demo:true,closet:'bed',cat,name:name+'（示範）',color,size,who,seasons,state,place,changed:ago===null?'':daysAgo(ago),photo:''}));
+let items = [], db = null, editing = null, photo = '';
+let closet = 'me', tab = 'home', cat = '全部';
+const $ = id => document.getElementById(id);
+const esc = t => String(t).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pic = p => `<div class="pic" style="background:${p.color}">${p.photo ? `<img src="${p.photo}" alt="">` : ICON[p.cat]}</div>`;
+const WASHABLE = ['床包','被套','枕套'];
+const daysSince = d => Math.round((new Date().setHours(0,0,0,0) - new Date(d+'T00:00:00'))/86400000);
+const due = p => p.state==='使用中' && WASHABLE.includes(p.cat) && p.changed!=='' && daysSince(p.changed) > changeDays;
+
+function chips(el, list, current, pick){
+  el.innerHTML = '';
+  list.forEach(([value,text])=>{
+    const b = document.createElement('button');
+    b.textContent = text;
+    if(value===current) b.className = 'on';
+    b.onclick = ()=>{ pick(value); render(); };
+    el.appendChild(b);
+  });
+}
+function card(p){
+  if(p.closet==='bed'){
+    const info = [p.cat, p.size, p.who].filter(Boolean).join(' ・ ');
+    const age = p.state==='使用中' && WASHABLE.includes(p.cat) ? (p.changed==='' ? '<span class="tag">更換日待補</span>' : `<span class="tag ${due(p)?'warn':''}">${daysSince(p.changed)} 天前換</span>`) : '';
+    return `<div class="card"><button class="open" data-id="${esc(p.id)}">${pic(p)}<div class="name">${esc(p.name)}</div><div class="sub">${esc(info)}</div><span class="tag">${p.state}</span>${age}${p.place?`<div class="sub">收在：${esc(p.place)}</div>`:''}</button></div>`;
+  }
+  const info = [p.cat, p.seasons.length===4 ? '四季' : p.seasons.join(''), p.size && p.closet==='kid' ? '尺寸 '+p.size : ''].filter(Boolean).join(' ・ ');
+  return `<div class="card"><button class="open" data-id="${esc(p.id)}">${pic(p)}<div class="name">${esc(p.name)}</div><div class="sub">${esc(info)}</div>${p.state==='可穿'?'':`<span class="tag warn">${p.state}</span>`}</button></div>`;
+}
+// ── 配衣：先用天氣和場合篩，再配整套 ──
+const CITIES = {'台北市':[25.04,121.56],'新北市':[25.01,121.47],'基隆市':[25.13,121.74],'桃園市':[24.99,121.30],'新竹市':[24.81,120.97],'新竹縣':[24.84,121.01],'苗栗縣':[24.56,120.82],'台中市':[24.16,120.65],'彰化縣':[24.08,120.54],'南投縣':[23.91,120.68],'雲林縣':[23.71,120.54],'嘉義市':[23.48,120.45],'嘉義縣':[23.46,120.33],'台南市':[22.99,120.18],'高雄市':[22.62,120.31],'屏東縣':[22.68,120.49],'宜蘭縣':[24.73,121.76],'花蓮縣':[23.99,121.60],'台東縣':[22.76,121.14],'澎湖縣':[23.57,119.58],'金門縣':[24.44,118.32],'連江縣':[26.16,119.95]};
+const COAT_BELOW = 22;
+let changeDays = 14, use = '日常', temp = null, weatherText = '天氣查詢中…', page = 0, focusId = null, weatherRun = 0;
+const stored = (k, d) => { try{ return JSON.parse(localStorage.getItem(k)) ?? d; }catch(e){ return d; } };
+const store = (k, v) => { try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){ alert('沒有存成功。'); } };
+let ratings = stored('wardrobe-ratings', {}), city = stored('wardrobe-city', '台北市');
+if(!CITIES[city]) city = '台北市';
+changeDays = stored('wardrobe-change-days', 14);
+let lastBackup = stored('wardrobe-last-backup', 0);
+async function loadWeather(){
+  const run = ++weatherRun, [lat, lon] = CITIES[city];
+  temp = null; weatherText = `${city} ・ 天氣查詢中…`;
+  try{
+    const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m&timezone=Asia%2FTaipei`, {signal:AbortSignal.timeout(8000)});
+    const t = (await res.json()).current.temperature_2m;
+    if(!Number.isFinite(t)) throw new Error('bad data');
+    if(run!==weatherRun) return;
+    temp = t; weatherText = `${city} ${Math.round(t)}°C`;
+  }catch(e){
+    if(run!==weatherRun) return;
+    weatherText = `${city} ・ 天氣查不到，先照季節配`;
+  }
+  if(tab!=='edit') render();
+}
+const season = () => ['冬','冬','春','春','春','夏','夏','夏','秋','秋','秋','冬'][new Date().getMonth()];
+// 有填溫度就看溫度，沒填才看季節
+function suitsWeather(p){
+  if(temp!==null && (p.tmin!=='' || p.tmax!=='')) return (p.tmin===''||temp>=p.tmin) && (p.tmax===''||temp<=p.tmax);
+  return !p.seasons.length || p.seasons.includes(season());
+}
+const needCoat = () => temp!==null ? temp<COAT_BELOW : ['秋','冬'].includes(season());
+function vivid(hex){
+  const [r,g,b] = [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+  const max = Math.max(r,g,b), min = Math.min(r,g,b);
+  return max-min > 90;
+}
+const keyOf = list => list.map(p=>p.id).sort().join('+');
+// fixed：指定一定要穿的那一件（單品搭配／試搭時用）
+function combos(pool, coat, fixed){
+  const of = c => fixed && fixed.cat===c ? [fixed] : pool.filter(p=>p.cat===c);
+  const slots = ['上衣','下身', ...(coat || fixed?.cat==='外套' ? ['外套'] : []), '鞋子','包包', ...(fixed?.cat==='配件' ? ['配件'] : [])];
+  if(!of('上衣').length || !of('下身').length) return [];
+  let out = [[]];
+  for(const c of slots){
+    const options = of(c);
+    if(options.length) out = out.flatMap(list=>options.map(p=>[...list,p])).slice(0, 3000);
+  }
+  // 喜歡的排前面，鮮豔色超過一件的排後面
+  const score = list => (ratings[keyOf(list)]==='like' ? -2 : 0) + (list.filter(p=>vivid(p.color)).length>1 ? 1 : 0);
+  return out.filter(list=>ratings[keyOf(list)]!=='dislike').sort((a,b)=>score(a)-score(b));
+}
+function outfit(list, label){
+  const key = keyOf(list), liked = ratings[key]==='like';
+  return `<div class="card"><div class="name">${label}</div>
+    <div class="outfit" style="margin-top:8px">${list.map(p=>`<div>${pic(p)}${esc(p.name)}</div>`).join('')}</div>
+    <div style="margin-top:10px">${list.map(p=>`<span class="dot" style="background:${p.color}"></span>`).join('')}</div>
+    <div class="chips" style="margin-top:10px"><button data-rate="like" data-key="${esc(key)}" class="${liked?'on':''}" aria-pressed="${liked}">喜歡</button><button data-rate="dislike" data-key="${esc(key)}">不喜歡</button></div></div>`;
+}
+function bedHome(mine){
+  const late = mine.filter(due), dirty = mine.filter(p=>p.state==='待清洗');
+  const quilts = mine.filter(p=>['被子','毯子'].includes(p.cat) && p.seasons.length);
+  const takeOut = quilts.filter(p=>p.state==='收納中' && p.seasons.includes(season()));
+  const putAway = quilts.filter(p=>p.state==='使用中' && !p.seasons.includes(season()));
+  const lines = list => list.map(p=>`<div>${esc(p.name)}${p.place?`（收在：${esc(p.place)}）`:''}</div>`).join('');
+  return `<h2>該換了（超過 ${changeDays} 天）</h2><div class="card">${late.map(p=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><span>${esc(p.name)}：${daysSince(p.changed)} 天</span><button data-changed="${esc(p.id)}">今天換了</button></div>`).join('') || '目前沒有'}</div>
+    ${takeOut.length?`<h2>這個季節可以拿出來</h2><div class="card">${lines(takeOut)}</div>`:''}
+    ${putAway.length?`<h2>可以收起來了</h2><div class="card">${lines(putAway)}</div>`:''}
+    ${dirty.length?`<h2>待清洗</h2><div class="card">${lines(dirty)}</div>`:''}
+    <h2>使用中</h2><div class="grid">${mine.filter(p=>p.state==='使用中').map(card).join('') || '<div class="sub">還沒有使用中的寢具</div>'}</div>`;
+}
+function home(mine){
+  if(closet==='bed') return bedHome(mine);
+  const focus = mine.find(p=>p.id===focusId);
+  if(focus){
+    const list = combos(mine.filter(p=>p.state==='可穿'), false, focus).slice(0, 12);
+    return `<h2>${focus.state==='想買'?'試搭':'這件可以這樣配'}：${esc(focus.name)}</h2>
+      <button id="back" style="margin-bottom:12px">回今天穿搭</button>
+      <div class="sub" style="margin-bottom:8px">這裡不看天氣和場合。</div>
+      ${list.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || '<div class="card">配不出來：至少要有上衣和下身，或組合都按了不喜歡。</div>'}`;
+  }
+  const pool = mine.filter(p=>p.state==='可穿' && suitsWeather(p) && (!p.uses.length || p.uses.includes(use)));
+  const all = combos(pool, needCoat());
+  const today = new Date().getDate();
+  const shown = [];
+  for(let i=0; i<Math.min(3, all.length); i++) shown.push(all[(today+page*3+i) % all.length]);
+  const lacking = ['上衣','下身'].filter(c=>!pool.some(p=>p.cat===c));
+  const coatMissing = needCoat() && !pool.some(p=>p.cat==='外套');
+  return `<div class="card" style="margin-top:14px"><div class="name">${esc(weatherText)}</div></div>
+    <h2>場合</h2><div class="chips" id="uses"></div>
+    <h2>今天穿什麼</h2>
+    ${coatMissing && shown.length ? '<div class="notice">今天偏涼，但沒有符合的外套。</div>' : ''}
+    ${shown.map((l,i)=>outfit(l, `第 ${i+1} 套`)).join('') || `<div class="card">${lacking.length ? `今天沒有適合「${use}」的${lacking.join('和')}。可到「清單」新增，或改衣物的溫度、場合。` : '符合的組合都按了不喜歡。'}</div>`}
+    ${all.length>3 ? '<button id="next">換一批</button>' : ''}`;
+}
+function listView(mine){
+  const shown = mine.filter(p=>cat==='全部' || p.cat===cat);
+  const tools = '<button class="primary" id="add" style="margin-top:14px">＋ 新增</button>';
+  const clear = items.some(p=>p.demo) ? '<button id="clearDemo" style="margin-top:18px">移除三櫃全部示範資料</button>' : '';
+  return `${tools}<h2>分類</h2><div class="chips" id="cats"></div>
+    <div class="grid" style="margin-top:14px">${shown.map(card).join('') || '<div class="sub">這一類還沒有東西</div>'}</div>${clear}`;
+}
+function render(){
+  const editingNow = tab==='edit';
+  $('form').classList.toggle('hidden', !editingNow);
+  $('view').classList.toggle('hidden', editingNow);
+  $('closets').classList.toggle('hidden', editingNow);
+  document.querySelector('nav').classList.toggle('hidden', editingNow);
+  $('title').textContent = CLOSETS[closet];
+  $('remind').classList.toggle('hidden', editingNow || !(items.some(p=>!p.demo) && Date.now()-lastBackup > 30*86400000));
+  if(editingNow) return;
+  chips($('closets'), Object.entries(CLOSETS), closet, v=>{closet=v; cat='全部'; focusId=null; page=0;});
+  chips($('tabs'), [['home','首頁'],['list','清單'],['setting','設定']], tab, v=>{tab=v; focusId=null; scrollTo(0,0);});
+  const mine = items.filter(p=>p.closet===closet);
+  $('view').innerHTML = tab==='home' ? home(mine) : tab==='list' ? listView(mine)
+    : `<h2>天氣地點</h2><div class="card"><select id="city" aria-label="天氣地點">${Object.keys(CITIES).map(c=>`<option ${c===city?'selected':''}>${c}</option>`).join('')}</select><div class="sub" style="margin-top:8px">只會把所選縣市的座標傳給天氣服務。天氣資料來源：<a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>。</div></div>
+      <h2>寢具更換提醒</h2><div class="card"><label style="margin:0">超過幾天沒換就提醒<input type="number" id="changeDays" inputmode="numeric" min="1" max="90" value="${changeDays}"></label></div>
+      <h2>不喜歡的穿搭</h2><div class="card">目前 ${Object.values(ratings).filter(v=>v==='dislike').length} 套不再推薦。<div style="margin-top:8px"><button id="undislike">全部恢復</button></div></div>
+      <h2>資料備份</h2><div class="card"><div class="chips"><button class="primary" id="backup">下載備份</button><button id="restore">匯入備份</button></div>
+      <div class="sub" style="margin-top:8px">${lastBackup ? '上次下載備份：'+new Date(lastBackup).toLocaleDateString('zh-TW') : '還沒下載過備份。'}</div>
+      <div class="sub" style="margin-top:8px">備份檔包含三櫃資料和照片，請自己收好。匯入時同一筆會以備份內容覆蓋，其他資料保留。</div></div>`;
+  if($('backup')) $('backup').onclick = downloadBackup;
+  if($('restore')) $('restore').onclick = ()=>$('restoreFile').click();
+  if($('uses')) chips($('uses'), USES.map(u=>[u,u]), use, v=>{use=v; page=0;});
+  if($('next')) $('next').onclick = ()=>{ page++; render(); };
+  if($('back')) $('back').onclick = ()=>{ focusId = null; render(); };
+  if($('city')) $('city').onchange = e=>{ city = e.target.value; store('wardrobe-city', city); loadWeather(); render(); };
+  if($('changeDays')) $('changeDays').onchange = e=>{ const n = Number(e.target.value); if(Number.isInteger(n) && n>=1 && n<=90){ changeDays = n; store('wardrobe-change-days', n); } else e.target.value = changeDays; };
+  $('view').querySelectorAll('[data-changed]').forEach(b=>b.onclick = async ()=>{
+    const p = items.find(x=>x.id===b.dataset.changed), next = {...p, changed:daysAgo(0)};
+    try{ if(db) await tx('readwrite', s=>s.put(next)); }catch(e){ return alert('沒有存成功。'); }
+    items = items.map(x=>x===p?next:x); render();
+  });
+  if($('undislike')) $('undislike').onclick = ()=>{ for(const k in ratings) if(ratings[k]==='dislike') delete ratings[k]; store('wardrobe-ratings', ratings); render(); };
+  // 再按一次「喜歡」就取消
+  $('view').querySelectorAll('[data-rate]').forEach(b=>b.onclick = ()=>{
+    const {rate, key} = b.dataset;
+    if(ratings[key]===rate) delete ratings[key]; else ratings[key] = rate;
+    store('wardrobe-ratings', ratings); render();
+  });
+  if(tab!=='list') { $('view').querySelectorAll('.open').forEach(bindOpen); return; }
+  chips($('cats'), ['全部', ...(closet==='bed'?BED_CATS:CLOTH_CATS)].map(c=>[c,c]), cat, v=>cat=v);
+  $('view').querySelectorAll('.open').forEach(bindOpen);
+  if($('add')) $('add').onclick = ()=>openForm();
+  if($('clearDemo')) $('clearDemo').onclick = clearDemo;
+}
+const bindOpen = b => b.onclick = ()=>openForm(items.find(p=>p.id===b.dataset.id));
+
+// 存檔：瀏覽器內建的資料庫，照片比較大也放得下
+function tx(mode, action){
+  return new Promise((ok, fail)=>{
+    const t = db.transaction('items', mode), req = action(t.objectStore('items'));
+    t.oncomplete = ()=>ok(req && req.result);
+    t.onerror = t.onabort = ()=>fail(t.error);
+  });
+}
+async function load(){
+  try{
+    let fresh = false;
+    db = await new Promise((ok, fail)=>{
+      const req = indexedDB.open('wardrobe-closet', 1);
+      req.onupgradeneeded = ()=>{ req.result.createObjectStore('items', {keyPath:'id'}); fresh = true; };
+      req.onsuccess = ()=>ok(req.result); req.onerror = ()=>fail(req.error);
+    });
+    if(fresh) await tx('readwrite', s=>DEMO.forEach(p=>s.put(p)));
+    if(!stored('wardrobe-bed-seeded', false)){
+      await tx('readwrite', s=>BED_DEMO.forEach(p=>s.put(p)));
+      store('wardrobe-bed-seeded', true);
+    }
+    items = await tx('readonly', s=>s.getAll());
+  }catch(e){
+    db = null; items = [...DEMO, ...BED_DEMO];
+    document.querySelector('.notice').textContent = '這個瀏覽器目前不能存檔，關掉後資料會消失。';
+  }
+  render();
+}
+function showPhoto(){ $('preview').innerHTML = photo ? `<img src="${photo}" alt="目前的照片">` : ''; }
+function formError(text){ $('formError').textContent = text; $('formError').classList.remove('hidden'); }
+const checked = id => [...$(id).querySelectorAll('input:checked')].map(i=>i.value);
+function openForm(p){
+  editing = p || null;
+  $('form').reset();
+  $('formError').classList.add('hidden');
+  $('save').disabled = false;
+  const bed = closet==='bed', cats = bed ? BED_CATS : CLOTH_CATS;
+  $('formTitle').textContent = (p ? '修改' : '新增') + (bed ? '寢具' : '衣物');
+  $('f_cat').replaceChildren(...cats.map(c=>new Option(c)));
+  $('f_state').replaceChildren(...(bed ? ['使用中','收納中','待清洗'] : ['可穿','暫不穿','想買']).map(c=>new Option(c)));
+  $('clothRows').classList.toggle('hidden', bed);
+  $('bedRows').classList.toggle('hidden', !bed);
+  $('remove').classList.toggle('hidden', !p);
+  $('match').classList.toggle('hidden', !p || bed);
+  const v = {name:'', cat:cats.includes(cat)?cat:cats[0], color:'#D9CEC4', seasons:[], tmin:'', tmax:'', uses:['日常'], size:'', state:bed?'收納中':'可穿', who:'', place:'', changed:'', photo:'', ...p};
+  ['name','cat','color','tmin','tmax','size','state','who','place','changed'].forEach(k=>$('f_'+k).value = v[k]);
+  [['f_seasons',v.seasons],['f_uses',v.uses]].forEach(([id,on])=>$(id).querySelectorAll('input').forEach(i=>i.checked = on.includes(i.value)));
+  $('sizeRow').classList.toggle('hidden', closet==='me');
+  photo = v.photo; showPhoto();
+  tab = 'edit'; render(); scrollTo(0,0);
+}
+// 照片縮到最長邊 800，順便取中間區域的平均色
+async function readPhoto(file){
+  const url = URL.createObjectURL(file), img = new Image();
+  try{
+    img.src = url; await img.decode();
+    const k = Math.min(1, 800/Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width*k); c.height = Math.round(img.height*k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const one = document.createElement('canvas'); one.width = one.height = 1;
+    const g = one.getContext('2d');
+    g.drawImage(c, c.width*0.35, c.height*0.35, c.width*0.3, c.height*0.3, 0, 0, 1, 1);
+    const color = '#'+[...g.getImageData(0,0,1,1).data].slice(0,3).map(n=>n.toString(16).padStart(2,'0')).join('');
+    return {data:c.toDataURL('image/jpeg', 0.8), color};
+  } finally { URL.revokeObjectURL(url); }
+}
+$('f_camera').onchange = $('f_photo').onchange = async e=>{
+  const file = e.target.files[0];
+  if(!file) return;
+  $('save').disabled = true;
+  try{ const r = await readPhoto(file); photo = r.data; $('f_color').value = r.color; showPhoto(); }
+  catch(err){ formError('這張照片讀不出來，換一張試試。'); }
+  $('save').disabled = false;
+};
+document.querySelectorAll('.pickbtn').forEach(b=>b.onclick = ()=>{ const i = $(b.dataset.for); i.value = ''; i.click(); });
+$('form').onsubmit = async e=>{
+  e.preventDefault();
+  const name = $('f_name').value.trim();
+  const num = id => $(id).value==='' ? '' : Number($(id).value);
+  const tmin = num('f_tmin'), tmax = num('f_tmax');
+  if(!name) return formError('請填名稱。');
+  if(closet!=='bed' && tmin!=='' && tmax!=='' && tmin>tmax) return formError('最低溫度不能比最高溫度高。');
+  const base = {id: editing ? editing.id : String(Date.now()), demo:false, closet, cat:$('f_cat').value, name, color:$('f_color').value,
+    seasons:checked('f_seasons'), size:$('f_size').value.trim(), state:$('f_state').value, photo};
+  const item = closet==='bed'
+    ? {...base, who:$('f_who').value.trim(), place:$('f_place').value.trim(), changed:$('f_changed').value}
+    : {...base, tmin, tmax, uses:checked('f_uses')};
+  $('save').disabled = true;
+  try{ if(db) await tx('readwrite', s=>s.put(item)); }
+  catch(err){ $('save').disabled = false; return formError('沒有存成功，可能是空間不足。'); }
+  items = items.filter(p=>p.id!==item.id).concat(item);
+  tab = 'list'; cat = '全部'; render(); scrollTo(0,0);
+};
+$('match').onclick = ()=>{ focusId = editing.id; tab = 'home'; render(); scrollTo(0,0); };
+$('cancel').onclick = ()=>{ tab = 'list'; render(); };
+$('remove').onclick = async ()=>{
+  if(!confirm(`要刪除「${editing.name}」嗎？刪掉後無法復原。`)) return;
+  try{ if(db) await tx('readwrite', s=>s.delete(editing.id)); }catch(err){ return formError('沒有刪除成功。'); }
+  items = items.filter(p=>p.id!==editing.id);
+  tab = 'list'; render();
+};
+async function clearDemo(){
+  if(!confirm('要移除三櫃的全部示範資料嗎？你自己新增的不受影響。')) return;
+  try{ if(db) await tx('readwrite', s=>items.filter(p=>p.demo).forEach(p=>s.delete(p.id))); }catch(err){ return alert('沒有移除成功。'); }
+  items = items.filter(p=>!p.demo); render();
+}
+// ── 備份與匯入 ──
+function downloadBackup(){
+  const data = {app:'wardrobe-closet', version:1, items, ratings, city, changeDays};
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], {type:'application/json'}));
+  a.download = `衣櫃備份_${daysAgo(0)}.json`;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 60000);
+  lastBackup = Date.now(); store('wardrobe-last-backup', lastBackup); render();
+}
+const check = ok => { if(!ok) throw new Error('bad file'); };
+const isText = v => typeof v==='string';
+const allIn = (v, list) => Array.isArray(v) && v.every(x=>list.includes(x));
+// 只收認得的欄位和值，避免壞檔案弄亂資料
+function cleanItem(p){
+  const x = {id:p.id, demo:p.demo===true, closet:p.closet, cat:p.cat, name:p.name, color:p.color, seasons:p.seasons, size:p.size, state:p.state, photo:p.photo};
+  check(isText(x.id) && isText(x.name) && isText(x.size) && Object.hasOwn(CLOSETS, x.closet) && /^#[0-9a-fA-F]{6}$/.test(x.color)
+    && allIn(x.seasons, SEASONS) && (x.photo==='' || /^data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]*$/.test(x.photo)));
+  if(x.closet==='bed'){
+    Object.assign(x, {who:p.who, place:p.place, changed:p.changed});
+    check(BED_CATS.includes(x.cat) && ['使用中','收納中','待清洗'].includes(x.state) && isText(x.who) && isText(x.place)
+      && (x.changed==='' || /^\d{4}-\d{2}-\d{2}$/.test(x.changed)));
+  }else{
+    Object.assign(x, {tmin:p.tmin, tmax:p.tmax, uses:p.uses});
+    check(CLOTH_CATS.includes(x.cat) && ['可穿','暫不穿','想買'].includes(x.state) && allIn(x.uses, USES)
+      && [x.tmin,x.tmax].every(t=>t==='' || Number.isFinite(t)));
+  }
+  return x;
+}
+async function restore(file){
+  let data, added;
+  try{
+    data = JSON.parse(await file.text());
+    check(data.app==='wardrobe-closet' && data.version===1 && Array.isArray(data.items));
+    added = data.items.map(cleanItem);
+  }catch(e){ return alert('這不是可用的衣櫃備份檔，沒有匯入任何資料。'); }
+  if(!confirm(`要匯入 ${added.length} 筆資料嗎？同一筆會以備份內容覆蓋。`)) return;
+  try{ if(db) await tx('readwrite', s=>added.forEach(p=>s.put(p))); }catch(e){ return alert('匯入失敗，可能是空間不足。'); }
+  items = [...new Map([...items, ...added].map(p=>[p.id, p])).values()];
+  Object.entries(data.ratings || {}).forEach(([k,v])=>{ if(v==='like' || v==='dislike') ratings[k] = v; });
+  store('wardrobe-ratings', ratings);
+  if(Object.hasOwn(CITIES, data.city)){ city = data.city; store('wardrobe-city', city); loadWeather(); }
+  if(Number.isInteger(data.changeDays) && data.changeDays>=1 && data.changeDays<=90){ changeDays = data.changeDays; store('wardrobe-change-days', changeDays); }
+  render();
+  alert('匯入完成。');
+}
+$('restoreFile').onchange = e=>{ const file = e.target.files[0]; e.target.value = ''; if(file) restore(file); };
+const boxes = (id, list) => $(id).innerHTML = list.map(v=>`<label><input type="checkbox" value="${v}">${v}</label>`).join('');
+boxes('f_seasons', SEASONS); boxes('f_uses', USES);
+load();
+loadWeather();
+</script>
+</body>
+</html>
