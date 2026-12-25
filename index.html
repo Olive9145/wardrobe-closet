@@ -49,7 +49,7 @@
 </head>
 <body>
 <div class="app">
-  <div class="notice">名稱標「（示範）」的是假資料。衣服和寢具都可以新增了，資料只存在這個瀏覽器，記得到「設定」下載備份。</div>
+  <div class="notice hidden" id="cantSave" role="alert">這個瀏覽器目前不能存檔，關掉後資料會消失。</div>
   <h1><img src="icon-192.png" alt="" width="40" height="40" style="border-radius:28%;vertical-align:middle;margin-right:8px">我們家的衣櫃</h1>
   <div class="seg" id="closets"></div>
   <div class="notice hidden" id="remind" style="margin-top:14px">超過 30 天沒備份（或還沒備份過），到「設定」按「下載備份」。</div>
@@ -384,7 +384,7 @@ async function load(){
     }
   }catch(e){
     db = null; items = [...DEMO, ...BED_DEMO];
-    document.querySelector('.notice').textContent = '這個瀏覽器目前不能存檔，關掉後資料會消失。';
+    $('cantSave').classList.remove('hidden');
   }
   render();
 }
